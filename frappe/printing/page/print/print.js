@@ -109,16 +109,16 @@ frappe.ui.form.PrintView = class {
 	setup_sidebar() {
 		this.sidebar = this.page.sidebar.addClass("print-preview-sidebar");
 
-		this.print_format_selector = this.add_sidebar_item({
+		this.print_format_field = this.add_sidebar_item({
 			fieldtype: "Link",
 			fieldname: "print_format",
 			options: "Print Format",
 			label: __("Print Format"),
 			get_query: () => {
-				return { filters: { doc_type: this.frm.doctype } };
+				return { filters: this.get_print_format_filters() };
 			},
 			change: () => this.refresh_print_format(),
-		}).$input;
+		});
 
 		this.language_selector = this.add_sidebar_item({
 			fieldtype: "Link",
@@ -208,6 +208,7 @@ frappe.ui.form.PrintView = class {
 
 		let tasks = [
 			this.set_default_print_format,
+			this.load_print_format,
 			this.set_default_print_language,
 			this.set_default_letterhead,
 			this.preview,
@@ -248,8 +249,8 @@ frappe.ui.form.PrintView = class {
 		}
 	}
 
-	edit_print_format() {
-		let print_format = this.get_print_format();
+	async edit_print_format() {
+		let print_format = await this.get_print_format();
 		let is_custom_format =
 			print_format.name &&
 			(print_format.print_format_builder || print_format.print_format_builder_beta) &&
@@ -314,17 +315,42 @@ frappe.ui.form.PrintView = class {
 					beta: data.beta,
 				};
 				frappe.set_route("print-format-builder");
-				this.print_format_selector.val(data.print_format_name);
+				this.print_format_field.set_value(data.print_format_name);
 			},
 			__("New Custom Print Format"),
 			__("Start")
 		);
 	}
 
-	refresh_print_format() {
+	async refresh_print_format() {
+		await this.load_print_format();
 		this.set_default_print_language();
 		this.toggle_raw_printing();
 		this.preview();
+	}
+
+	async load_print_format(format) {
+		if (!format) {
+			format = this.selected_format();
+		}
+
+		if (format && format !== "Standard") {
+			await frappe.model.with_doc("Print Format", format);
+		}
+	}
+
+	get_print_format_filters() {
+		let filters = {
+			doc_type: this.frm.doctype,
+			disabled: 0,
+			print_format_type: ["!=", "JS"],
+		};
+
+		if (!cint(this.print_settings.enable_raw_printing)) {
+			filters.raw_printing = 0;
+		}
+
+		return filters;
 	}
 
 	// bind_events () {
@@ -803,8 +829,9 @@ frappe.ui.form.PrintView = class {
 		// returns a list of "print format: printer" mapping filtered by the current print format
 		let print_format_printer_map = this.get_print_format_printer_map();
 		if (print_format_printer_map[this.frm.doctype]) {
+			let selected_format = this.selected_format();
 			return print_format_printer_map[this.frm.doctype].filter(
-				(printer_map) => printer_map.print_format == this.selected_format()
+				(printer_map) => (printer_map.print_format || "Standard") == selected_format
 			);
 		} else {
 			return [];
@@ -820,20 +847,17 @@ frappe.ui.form.PrintView = class {
 		}
 	}
 
-	set_default_print_format() {
-		if (
-			frappe.meta
-				.get_print_formats(this.frm.doctype)
-				.includes(this.print_format_selector.val())
-		)
+	async set_default_print_format() {
+		let print_format = this.print_format_field.get_value();
+		if (print_format && (await this.print_format_field.validate(print_format))) {
 			return;
+		}
 
-		this.print_format_selector.empty();
-		this.print_format_selector.val(this.frm.meta.default_print_format || "");
+		return this.print_format_field.set_value(this.frm.meta.default_print_format || "");
 	}
 
 	selected_format() {
-		return this.print_format_selector.val() || "Standard";
+		return this.print_format_field.get_value() || "Standard";
 	}
 
 	is_raw_printing(format) {
@@ -864,7 +888,10 @@ frappe.ui.form.PrintView = class {
 	printer_setting_dialog() {
 		// dialog for the Printer Settings
 		this.print_format_printer_map = this.get_print_format_printer_map();
-		this.data = this.print_format_printer_map[this.frm.doctype] || [];
+		this.data = (this.print_format_printer_map[this.frm.doctype] || []).map((printer_map) => ({
+			...printer_map,
+			print_format: printer_map.print_format === "Standard" ? "" : printer_map.print_format,
+		}));
 		this.printer_list = [];
 		frappe.ui.form.qz_get_printer_list().then((data) => {
 			this.printer_list = data;
@@ -885,13 +912,15 @@ frappe.ui.form.PrintView = class {
 						},
 						fields: [
 							{
-								fieldtype: "Select",
+								fieldtype: "Link",
 								fieldname: "print_format",
-								default: 0,
-								options: frappe.meta.get_print_formats(this.frm.doctype),
+								options: "Print Format",
 								read_only: 0,
 								in_list_view: 1,
 								label: __("Print Format"),
+								get_query: () => {
+									return { filters: this.get_print_format_filters() };
+								},
 							},
 							{
 								fieldtype: "Select",
@@ -908,7 +937,9 @@ frappe.ui.form.PrintView = class {
 				primary_action: () => {
 					let printer_mapping = dialog.get_values()["printer_mapping"];
 					if (printer_mapping && printer_mapping.length) {
-						let print_format_list = printer_mapping.map((a) => a.print_format);
+						let print_format_list = printer_mapping.map(
+							(printer_map) => printer_map.print_format || "Standard"
+						);
 						let has_duplicate = print_format_list.some(
 							(item, idx) => print_format_list.indexOf(item) != idx
 						);

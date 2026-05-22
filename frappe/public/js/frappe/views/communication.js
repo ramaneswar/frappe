@@ -179,10 +179,30 @@ frappe.views.CommunicationComposer = class {
 			},
 			{
 				label: __("Select Print Format"),
-				fieldtype: "Select",
+				fieldtype: "Link",
+				options: "Print Format",
 				fieldname: "select_print_format",
-				onchange: function () {
-					me.guess_language();
+				get_query: () => {
+					const print_settings = frappe.model.get_doc(
+						":Print Settings",
+						"Print Settings"
+					);
+					const filters = {
+						doc_type: me.frm.doctype,
+						disabled: 0,
+						print_format_type: ["!=", "JS"],
+					};
+
+					if (!cint(print_settings.enable_raw_printing)) {
+						filters.raw_printing = 0;
+					}
+
+					return {
+						filters: filters,
+					};
+				},
+				onchange: async function () {
+					await me.guess_language();
 				},
 			},
 			{
@@ -258,7 +278,7 @@ frappe.views.CommunicationComposer = class {
 		}
 	}
 
-	guess_language() {
+	async guess_language() {
 		// when attach print for print format changes try to guess language
 		// if print format has language then set that else boot lang.
 
@@ -269,18 +289,20 @@ frappe.views.CommunicationComposer = class {
 		// 4. system lang
 		// 3 and 4 are resolved already in boot
 		let document_lang = this.frm?.doc?.language;
-		let print_format = this.dialog.get_value("select_print_format");
+		let print_format = this.selected_format();
 
 		let print_format_lang;
 		if (print_format != "Standard") {
-			print_format_lang = frappe.get_doc(
-				"Print Format",
-				print_format
-			)?.default_print_language;
+			const print_format_doc = await frappe.model.with_doc("Print Format", print_format);
+			if (print_format !== this.selected_format()) {
+				return;
+			}
+
+			print_format_lang = print_format_doc?.default_print_language;
 		}
 
 		let lang = document_lang || print_format_lang || frappe.boot.lang;
-		this.dialog.set_value("print_language", lang);
+		await this.dialog.set_value("print_language", lang);
 	}
 
 	async check_email_template_html(email_template) {
@@ -605,18 +627,6 @@ frappe.views.CommunicationComposer = class {
 		);
 	}
 
-	get_print_format(format) {
-		if (!format) {
-			format = this.selected_format();
-		}
-
-		if (locals["Print Format"] && locals["Print Format"][format]) {
-			return locals["Print Format"][format];
-		} else {
-			return {};
-		}
-	}
-
 	setup_print() {
 		// print formats
 		const fields = this.dialog.fields_dict;
@@ -630,11 +640,7 @@ frappe.views.CommunicationComposer = class {
 		$(fields.select_print_format.wrapper).toggle(false);
 
 		if (this.frm) {
-			const print_formats = frappe.meta.get_print_formats(this.frm.meta.name);
-			$(fields.select_print_format.input)
-				.empty()
-				.add_options(print_formats)
-				.val(print_formats[0]);
+			fields.select_print_format.set_value(this.frm.meta.default_print_format || "");
 		} else {
 			$(fields.attach_document_print.wrapper).toggle(false);
 		}
