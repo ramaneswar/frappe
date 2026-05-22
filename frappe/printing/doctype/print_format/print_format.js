@@ -1,6 +1,9 @@
 // Copyright (c) 2017, Frappe Technologies and contributors
 // For license information, please see license.txt
 
+// NOTE: Do not use frappe.model.with_doctype() in this file since it will sync
+// outdated print format data to locals, interfering with this form.
+
 frappe.ui.form.on("Print Format", "onload", function (frm) {
 	frm.add_fetch("doc_type", "module", "module");
 	frm.add_fetch("report", "module", "module");
@@ -8,10 +11,19 @@ frappe.ui.form.on("Print Format", "onload", function (frm) {
 
 frappe.ui.form.on("Print Format", {
 	refresh: function (frm) {
+		if (
+			!frm.is_dirty() &&
+			frm.doc.standard === "Yes" &&
+			!(frm.doc.html || frm.doc.css || frm.doc.raw_commands)
+		) {
+			frm.reload_doc();
+			return;
+		}
+
 		frm.set_intro("");
-		frm.toggle_enable(["html", "doc_type", "module"], false);
+		frm.toggle_enable(["doc_type", "module"], false);
 		if (frappe.session.user === "Administrator" || frm.doc.standard === "No") {
-			frm.toggle_enable(["html", "doc_type", "module"], true);
+			frm.toggle_enable(["doc_type", "module"], true);
 			frm.enable_save();
 		}
 
@@ -39,12 +51,7 @@ frappe.ui.form.on("Print Format", {
 				});
 			}
 			if (frappe.model.can_write("Customize Form")) {
-				frappe.model.with_doctype(frm.doc.doc_type, function () {
-					let current_format = frappe.get_meta(frm.doc.doc_type).default_print_format;
-					if (current_format == frm.doc.name) {
-						return;
-					}
-
+				if (!frm.doc.__onload.is_default_print_format) {
 					frm.add_custom_button(__("Set as Default"), function () {
 						frappe.call({
 							method: "frappe.printing.doctype.print_format.print_format.make_default",
@@ -52,11 +59,11 @@ frappe.ui.form.on("Print Format", {
 								name: frm.doc.name,
 							},
 							callback: function () {
-								frm.refresh();
+								frm.reload_doc();
 							},
 						});
 					});
-				});
+				}
 			}
 		}
 	},
@@ -80,13 +87,13 @@ frappe.ui.form.on("Print Format", {
 		// Problem: frm isn't updated in some random cases
 		const doctype = locals[frm.doc.doctype][frm.doc.name].doc_type;
 		if (doctype) {
-			frappe.model.with_doctype(doctype, () => {
-				const meta = frappe.get_meta(doctype);
-				const has_int_float_currency_field = meta.fields.filter((df) =>
-					["Int", "Float", "Currency"].includes(df.fieldtype)
-				);
-				frm.toggle_display("absolute_value", has_int_float_currency_field.length);
-			});
+			frappe
+				.xcall("frappe.printing.doctype.print_format.print_format.has_number_field", {
+					doctype: doctype,
+				})
+				.then((has_number_field) => {
+					frm.toggle_display("absolute_value", has_number_field);
+				});
 		}
 	},
 });
