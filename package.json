@@ -1,9 +1,10 @@
 {
   "name": "frappe-framework",
   "scripts": {
-    "build": "node esbuild",
-    "production": "node esbuild --production",
-    "watch": "node esbuild --watch",
+    "build": "node esbuild && yarn build:islands",
+    "build:islands": "node esbuild/build-islands.mjs --mode development",
+    "production": "node esbuild --production && node esbuild/build-islands.mjs --mode production",
+    "watch": "node esbuild --watch & node esbuild/build-islands.mjs --mode development --watch",
     "coverage:report": "npx nyc report --reporter=clover"
   },
   "repository": {
@@ -47,14 +48,16 @@
     "cssnano": "^5.0.0",
     "driver.js": "^0.9.8",
     "editorjs-undo": "0.1.6",
+    "esbuild-plugin-vue3": "^0.5.1",
     "esbuild": "^0.28.0",
-    "esbuild-plugin-vue3": "^0.3.0",
     "fast-deep-equal": "^2.0.1",
     "fast-glob": "^3.2.5",
     "frappe-charts": "2.0.0-rc27",
     "frappe-datatable": "1.20.5",
     "frappe-gantt": "^1.2.1",
     "frappe-quill-image-resize": "^3.0.9",
+    "frappe-ui": "link:./frappe-ui",
+    "gemoji": "^8.1.0",
     "highlight.js": "^10.4.1",
     "html5-qrcode": "^2.3.8",
     "jquery": "3.7.0",
@@ -80,8 +83,8 @@
     "socket.io-client": "^4.7.1",
     "sortablejs": "^1.15.0",
     "touch": "^3.1.0",
-    "vue": "^3.3.0",
-    "vue-router": "^4.1.5",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.0",
     "vuedraggable": "^4.1.0",
     "vuex": "4.0.2",
     "yargs": "^17.5.1"
@@ -92,6 +95,12 @@
   "optionalDependencies": {
     "bufferutil": "^4.0.8",
     "utf-8-validate": "^6.0.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "tailwindcss": "3",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21"
   },
   "resolutions": {
     "esbuild-plugin-vue3/esbuild": "^0.28.0"
