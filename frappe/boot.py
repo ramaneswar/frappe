@@ -251,12 +251,14 @@ def load_desktop_data(bootinfo):
 	allowed_pages = [d.name for d in bootinfo.workspaces.get("pages")]
 	# Companion apps pin their workspaces into a host app's dock (rail) via `add_to_workspace_dock`,
 	# instead of taking an apps-screen slot of their own. Resolved once, merged per host app below.
+	# Both are needed by the shared app_data loop, so they're set regardless of navigation --
+	# the v16 apps screen ignores them, but the loop reads `app_rail_host` to decide on_apps_screen.
 	rail_map = get_app_rail_map()
+	# ...and their own workspaces resolve their app context (dock + header) to that host app, so a
+	# companion app appears to live inside the host's rail rather than flipping to a shell of its own.
+	bootinfo.app_rail_host = get_app_rail_host_map()
 
 	if is_workspace_navigation():
-		# ...and their own workspaces resolve their app context (dock + header) to that host app, so a
-		# companion app appears to live inside the host's rail rather than flipping to a shell of its own.
-		bootinfo.app_rail_host = get_app_rail_host_map()
 		# The user's curated workspace selection (`User.workspaces`), ordered. Kept separate from
 		# `bootinfo.workspaces` (which holds every permitted workspace link) so the workspace selector
 		# can prefer it when set, without it affecting the full workspace listing.
