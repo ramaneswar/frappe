@@ -9,9 +9,6 @@ from frappe import _
 from frappe.boot import get_sidebar_items
 from frappe.desk.desk_views import DeskViews
 from frappe.desk.desktop import get_workspaces, save_new_widget
-from frappe.desk.doctype.workspace_sidebar.workspace_sidebar import add_to_my_workspace
-from frappe.desk.navigation import is_workspace_navigation
-from frappe.desk.sidebar_v16 import get_sidebar_items as get_sidebar_items_v16
 from frappe.desk.utils import validate_route_conflict
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
@@ -330,19 +327,6 @@ def get_report_type(report):
 	return report_type in ["Query Report", "Script Report", "Custom Report"]
 
 
-def sidebar_payload():
-	"""Sidebar items in the shape the site's navigation expects.
-
-	Every endpoint below returns a refreshed sidebar that the client uses to rehydrate
-	`frappe.boot.workspace_sidebar_item`. The two navigation systems read different
-	sources, so the endpoints must not hardcode either resolver.
-	"""
-	if is_workspace_navigation():
-		return get_sidebar_items()
-
-	return get_sidebar_items_v16([page.name for page in get_workspaces()["pages"]])
-
-
 @frappe.whitelist()
 def new_page(new_page: dict):
 	# frappe auto-parses JSON-looking string args back into objects before this runs, so
@@ -400,13 +384,8 @@ def new_page(new_page: dict):
 		)
 		doc.save(ignore_permissions=True)
 
-	# A private workspace also gets listed in its owner's "My Workspaces" sidebar, which is
-	# how private workspaces surface under Desktop Icon and Workspace Sidebar navigation.
-	if not doc.public:
-		add_to_my_workspace(doc)
-
 	workspaces = get_workspaces()
-	return {"workspace_pages": workspaces, "sidebar_items": sidebar_payload()}
+	return {"workspace_pages": workspaces, "sidebar_items": get_sidebar_items()}
 
 
 @frappe.whitelist()
@@ -614,7 +593,7 @@ def update_workspace_settings(
 		)
 
 		upsert_settings_customization(name, icon=icon, indicator_color=indicator_color, roles=role_names)
-		return {"workspace_pages": get_workspaces(), "sidebar_items": sidebar_payload(), "name": name}
+		return {"workspace_pages": get_workspaces(), "sidebar_items": get_sidebar_items(), "name": name}
 
 	# custom workspace: edit in place, mapping the access choice onto public / for_user / roles
 	make_public = 0 if access == "private" else 1
@@ -657,7 +636,7 @@ def update_workspace_settings(
 		if child.name != new_child_name:
 			rename_doc("Workspace", child.name, new_child_name, force=True, ignore_permissions=True)
 
-	return {"workspace_pages": get_workspaces(), "sidebar_items": sidebar_payload(), "name": new_name}
+	return {"workspace_pages": get_workspaces(), "sidebar_items": get_sidebar_items(), "name": new_name}
 
 
 @frappe.whitelist()
@@ -676,7 +655,7 @@ def delete_page(name: str):
 		)
 
 	frappe.delete_doc("Workspace", name, ignore_permissions=True)
-	return {"workspace_pages": get_workspaces(), "sidebar_items": sidebar_payload()}
+	return {"workspace_pages": get_workspaces(), "sidebar_items": get_sidebar_items()}
 
 
 def last_sequence_id(doc):
