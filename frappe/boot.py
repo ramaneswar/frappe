@@ -15,6 +15,7 @@ from frappe.core.doctype.installed_applications.installed_applications import (
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo, get_navbar_settings
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
 from frappe.desk.desk_views import DeskViews
+from frappe.desk.doctype.desktop_settings.desktop_settings import get_desktop_page, is_desktop_icons_page
 from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from frappe.desk.doctype.route_history.route_history import frequently_visited_links
 from frappe.desk.form.load import get_meta_bundle
@@ -125,6 +126,7 @@ def get_bootinfo():
 	bootinfo.setup_wizard_completed_apps = get_setup_wizard_completed_apps() or []
 	bootinfo.desktop_icon_urls = get_desktop_icon_urls()
 	bootinfo.desktop_icon_style = get_icon_style() or "Subtle"
+	bootinfo.desktop_page = get_desktop_page()
 	if bootinfo.is_fc_site:
 		bootinfo.site_info = current_site_info()
 	return bootinfo
@@ -255,6 +257,14 @@ def load_desktop_data(bootinfo):
 	bootinfo.workspace_sidebar_item = get_sidebar_items()
 	bootinfo.default_workspace_map = build_default_workspace_map(bootinfo.workspace_sidebar_item)
 	bootinfo.module_wise_workspaces = get_controller("Workspace").get_module_wise_workspaces()
+
+	# Only the Desktop Icon grid reads these; the default Apps screen builds itself from
+	# `app_data` below. Set after `workspace_sidebar_item`, which DesktopIcon.is_permitted reads.
+	if is_desktop_icons_page():
+		from frappe.desk.doctype.desktop_icon.desktop_icon import get_desktop_icons
+
+		bootinfo.desktop_icons = get_desktop_icons(bootinfo=bootinfo)
+
 	bootinfo.app_data = []
 
 	Workspace = frappe.qb.DocType("Workspace")
