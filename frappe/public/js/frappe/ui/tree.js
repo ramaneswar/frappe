@@ -8,6 +8,7 @@ frappe.ui.Tree = class {
 		parent,
 		label,
 		root_value,
+		root_node_id,
 		icon_set,
 		toolbar,
 		expandable,
@@ -42,10 +43,11 @@ frappe.ui.Tree = class {
 		this.setup_root_node();
 	}
 
-	get_nodes(value, is_root) {
+	get_nodes(value, is_root, node_id) {
 		var args = Object.assign({}, this.args);
 		args.parent = value;
 		args.is_root = is_root;
+		if (node_id) args.parent_node_id = node_id;
 
 		return new Promise((resolve) => {
 			frappe.call({
@@ -59,11 +61,12 @@ frappe.ui.Tree = class {
 		});
 	}
 
-	get_all_nodes(value, is_root, label) {
+	get_all_nodes(value, is_root, label, node_id) {
 		var args = Object.assign({}, this.args);
 		args.label = label || value;
 		args.parent = value;
 		args.is_root = is_root;
+		if (node_id) args.parent_node_id = node_id;
 
 		args.tree_method = this.method;
 
@@ -82,15 +85,24 @@ frappe.ui.Tree = class {
 	setup_treenode_class() {
 		let tree = this;
 		this.TreeNode = class {
-			constructor({ parent, label, parent_label, expandable, is_root, data }) {
+			constructor({ parent, label, parent_label, parent_node_id, expandable, is_root, data }) {
 				$.extend(this, arguments[0]);
 				this.loaded = 0;
 				this.expanded = 0;
-				if (this.parent_label) {
-					this.parent_node = tree.nodes[this.parent_label];
+				// `label` is not necessarily unique (e.g. the same item can appear at
+				// several places in a BOM tree), so nodes are keyed by `node_id` when
+				// the tree method supplies one, falling back to `label` otherwise.
+				// `has_node_id` records whether the id was actually supplied: that, and
+				// not a comparison against `value`, is what marks a tree method as
+				// having opted in to being sent `parent_node_id`.
+				this.has_node_id = Boolean(data && data.node_id);
+				this.node_id = this.has_node_id ? data.node_id : this.label;
+				this.parent_node_id = this.parent_node_id || this.parent_label;
+				if (this.parent_node_id) {
+					this.parent_node = tree.nodes[this.parent_node_id];
 				}
 
-				tree.nodes[this.label] = this;
+				tree.nodes[this.node_id] = this;
 				tree.make_node_element(this);
 				tree.on_render && tree.on_render(this);
 			}
@@ -106,6 +118,10 @@ frappe.ui.Tree = class {
 			is_root: true,
 			data: {
 				value: this.root_value,
+				// The root has no record of its own, so a tree that keys its nodes by
+				// id must say what identity the root stands for (e.g. the document
+				// whose children the top level represents).
+				node_id: this.root_node_id,
 			},
 		});
 		this.expand_node(this.root_node, false);
@@ -135,6 +151,7 @@ frappe.ui.Tree = class {
 		return new this.TreeNode({
 			parent: $li.appendTo(node.$ul),
 			parent_label: node.label,
+			parent_node_id: node.node_id,
 			label: data.value,
 			title: data.title,
 			expandable: data.expandable,
@@ -160,17 +177,21 @@ frappe.ui.Tree = class {
 
 	load_children(node, deep = false) {
 		const value = node.data.value,
-			is_root = node.is_root;
+			is_root = node.is_root,
+			// Only forwarded for trees that opted in by supplying a `node_id`; most
+			// tree methods accept a fixed set of keyword arguments and would raise on
+			// an unexpected one.
+			node_id = node.has_node_id ? node.node_id : null;
 
 		return deep
 			? frappe.run_serially([
-					() => this.get_all_nodes(value, is_root, node.label),
+					() => this.get_all_nodes(value, is_root, node.label, node_id),
 					(data_list) => this.render_children_of_all_nodes(data_list),
 					() => this.set_selected_node(node),
 					() => this.on_node_render && this.on_node_render(node, deep),
 			  ])
 			: frappe.run_serially([
-					() => this.get_nodes(value, is_root),
+					() => this.get_nodes(value, is_root, node_id),
 					(data_set) => this.render_node_children(node, data_set),
 					() => this.set_selected_node(node),
 					() => this.on_node_render && this.on_node_render(node, deep),
